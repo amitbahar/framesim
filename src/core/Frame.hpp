@@ -25,5 +25,5 @@ struct Frame {
         return toFrameVec(v - motion.V(t), t) - cross(motion.omega(t), toFramePos(r, t));
     }
 
-    ForceReport report(const Particle& p, const World& w, double t) const;
+    ForceReport report(int particle, const World& w, double t) const;
 };

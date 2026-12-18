@@ -28,3 +28,12 @@ struct Drag : Force {
     Vec2 eval(const Particle& p, double) const override { return -k * p.v; }
     std::string_view name() const override { return "drag"; }
 };
+
+// A Hooke spring between particle `a` and either particle `b` or, when b is
+// -1, the fixed world point `anchor`. Unlike a Force it is not attached per
+// particle: World::springs lists them.
+struct Spring {
+    int a = 0, b = -1;
+    Vec2 anchor;
+    double k = 10, rest = 1;
+};
