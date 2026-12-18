@@ -13,7 +13,20 @@ static bool drag(const char* label, Vec2& v, float speed = 0.05f) {
 
 static ImVec4 imColor(Color c) { return {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, 1}; }
 
+// Default layout: each panel starts in its own corner of the window, given as
+// (0 or 1, 0 or 1). It applies only until the user moves or resizes the panel;
+// from then on ImGui restores the layout from imgui.ini.
+static void placePanel(ImVec2 corner, ImVec2 size) {
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float margin = 10;
+    ImVec2 pos{vp->WorkPos.x + margin + corner.x * (vp->WorkSize.x - 2 * margin),
+               vp->WorkPos.y + margin + corner.y * (vp->WorkSize.y - 2 * margin)};
+    ImGui::SetNextWindowPos(pos, ImGuiCond_FirstUseEver, corner);
+    ImGui::SetNextWindowSize(size, ImGuiCond_FirstUseEver);
+}
+
 static void simulationPanel(World& w, View& view, Controls& c) {
+    placePanel({0, 0}, {340, 170});
     ImGui::Begin("Simulation");
     ImGui::Text("t = %.2f", w.time);
     ImGui::Checkbox("Paused", &c.paused);
@@ -35,7 +48,51 @@ static void editForce(Force& f) {
     else if (auto* d = dynamic_cast<Drag*>(&f)) drag("drag k", d->k);
 }
 
+// Chooses a particle; with `fixedPoint`, -1 is offered as a fixed world point.
+static void particleCombo(const char* label, int& index, int count, bool fixedPoint) {
+    auto name = [](int i) { return i < 0 ? std::string("fixed point") : "particle " + std::to_string(i); };
+    if (!ImGui::BeginCombo(label, name(index).c_str())) return;
+    for (int i = fixedPoint ? -1 : 0; i < count; ++i)
+        if (ImGui::Selectable(name(i).c_str(), i == index)) index = i;
+    ImGui::EndCombo();
+}
+
+static void interactions(World& w, const View& view) {
+    ImGui::SeparatorText("Interactions");
+    ImGui::Checkbox("Mutual gravity", &w.mutualGravity);
+    if (w.mutualGravity) {
+        drag("G", w.G);
+        drag("softening", w.softening, 0.005f);
+        w.softening = std::max(w.softening, 0.0);
+    }
+
+    ImGui::PushID("springs");
+    for (int k = 0; k < int(w.springs.size()); ++k) {
+        Spring& s = w.springs[k];
+        ImGui::PushID(k);
+        ImGui::Text("spring %d", k);
+        ImGui::SameLine();
+        bool remove = ImGui::SmallButton("remove");
+        particleCombo("from", s.a, int(w.particles.size()), false);
+        particleCombo("to", s.b, int(w.particles.size()), true);
+        if (s.b < 0) drag("anchor", s.anchor);
+        drag("stiffness", s.k);
+        drag("rest length", s.rest);
+        s.k = std::max(s.k, 0.0);
+        s.rest = std::max(s.rest, 0.0);
+        ImGui::PopID();
+        if (remove) w.springs.erase(w.springs.begin() + k--);
+    }
+    ImGui::PopID();
+
+    // A new spring ties the selected particle to a fixed point at the origin.
+    ImGui::BeginDisabled(w.particles.empty());
+    if (ImGui::Button("+ spring")) w.springs.emplace_back().a = std::max(view.selected, 0);
+    ImGui::EndDisabled();
+}
+
 static void scenePanel(World& w, View& view) {
+    placePanel({0, 1}, {340, 590});
     ImGui::Begin("Scene");
 
     ImGui::SeparatorText("Forces");
@@ -51,6 +108,8 @@ static void scenePanel(World& w, View& view) {
     if (ImGui::Button("+ gravity")) w.addForce<Gravity>();
     ImGui::SameLine();
     if (ImGui::Button("+ drag")) w.addForce<Drag>();
+
+    interactions(w, view);
 
     ImGui::SeparatorText("Particles");
     for (int i = 0; i < int(w.particles.size()); ++i) {
@@ -83,7 +142,7 @@ static void scenePanel(World& w, View& view) {
         }
         ImGui::NewLine();
         if (ImGui::Button("Delete particle")) {
-            w.particles.erase(w.particles.begin() + view.selected);
+            w.removeParticle(view.selected);
             view.selected = -1;
         }
     }
@@ -111,6 +170,7 @@ static void editMotion(Motion& m) {
 }
 
 static void framesPanel(World& w, View& view) {
+    placePanel({1, 0}, {340, 330});
     ImGui::Begin("Frames");
     int removeFrame = -1;
     for (int i = 0; i < int(w.frames.size()); ++i) {
@@ -158,9 +218,10 @@ static void inspectorPanel(const World& w, const View& view) {
     if (view.selected < 0) return;
     const Particle& p = w.particles[view.selected];
     const Frame& f = w.frames[view.frame];
-    ForceReport rep = f.report(p, w, w.time);
+    ForceReport rep = f.report(view.selected, w, w.time);
     Vec2 r = f.toFramePos(p.r, w.time), v = f.toFrameVel(p.r, p.v, w.time);
 
+    placePanel({1, 1}, {460, 260});
     ImGui::Begin("Inspector");
     ImGui::Text("particle %d in frame \"%s\"", view.selected, f.name.c_str());
     ImGui::Text("r' = (%.3f, %.3f)   v' = (%.3f, %.3f)", r.x, r.y, v.x, v.y);

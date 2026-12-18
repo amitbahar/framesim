@@ -42,8 +42,12 @@ Target platform: **Linux** (should also build on macOS/Windows with minor change
 - [ ] Force vectors drawn on the particle, color-coded by type
 - [ ] Consistency check: `ΣF` vs. `m·a′` measured in the frame
 
+### v0.4 — interactions
+- [x] Springs between two particles, or between a particle and a fixed point
+- [x] Mutual gravity between every pair of particles
+
 ### Later
-- [ ] Interactions between particles: springs, rods, mutual gravity
+- [ ] Rigid rods between particles
 - [ ] Energy / momentum plots (ImPlot)
 - [ ] Save / load scenes (JSON)
 - [ ] Scripted scenario presets (Foucault-style rotating table, merry-go-round, accelerating elevator)
@@ -73,6 +77,20 @@ independent of the frame rate:
 accumulator += frameTime * timeScale;
 while (accumulator >= dt) { world.step(dt); accumulator -= dt; }
 ```
+
+### Interactions
+
+Besides the per-particle forces, two kinds of real force couple the particles:
+
+- **Springs.** A Hooke spring with stiffness `k` and rest length `L` joins
+  particle `a` to particle `b`, or to a fixed world point. With `d` the vector
+  from the particle to the other end, the force on it is `k·(|d| − L)·d/|d|`.
+- **Mutual gravity.** When switched on, every pair attracts with
+  `G·m₁·m₂·d / (|d|² + ε²)^(3/2)`. The softening length `ε` keeps the force
+  finite when two particles pass close to each other; `ε = 0` is exact Newtonian gravity.
+
+Because these forces depend on other particles, all particles are advanced
+together in one integrator step. Both appear in the inspector as real forces.
 
 ### Reference frames
 
@@ -140,7 +158,7 @@ framesim/
 │   ├── core/                 # pure physics, no graphics dependencies
 │   │   ├── Vec2.hpp          # small 2D vector type
 │   │   ├── Particle.hpp      # mass, position, velocity, attached force ids
-│   │   ├── Force.hpp         # Force interface + implementations
+│   │   ├── Force.hpp         # Force interface + implementations, Spring
 │   │   ├── Integrator.hpp    # RK4, velocity Verlet
 │   │   ├── Frame.hpp         # prescribed motion, transforms, fictitious forces
 │   │   ├── Motion.hpp        # motion presets with analytic derivatives
@@ -332,6 +350,10 @@ add_test(NAME core_tests COMMAND core_tests)
    fictitious forces are zero.
 5. **Energy:** with Verlet and a conservative force, energy drift stays bounded over
    10⁶ steps.
+6. **Springs:** an anchored spring matches the harmonic oscillator; two joined
+   particles oscillate with the reduced mass while their centre of mass moves uniformly.
+7. **Mutual gravity:** a two-body circular orbit matches the analytic one, conserves
+   momentum and energy, and is at rest in the co-rotating frame.
 
 ---
 

@@ -15,6 +15,19 @@ static void arrow(Vector2 from, Vector2 to, Color color, float thick, bool dashe
         DrawLineEx(to, Vector2Add(to, Vector2Scale(Vector2Rotate(dir, side * 2.6f), 10)), thick, color);
 }
 
+static void zigzag(Vector2 from, Vector2 to, Color color) {
+    const int segments = 24;
+    Vector2 along = Vector2Subtract(to, from);
+    Vector2 side = Vector2Scale(Vector2Normalize({-along.y, along.x}), 5);
+    Vector2 points[segments + 1];
+    for (int i = 0; i <= segments; ++i) {
+        float offset = i == 0 || i == segments ? 0 : i % 2 ? 1 : -1;
+        points[i] = Vector2Add(Vector2Add(from, Vector2Scale(along, float(i) / segments)),
+                               Vector2Scale(side, offset));
+    }
+    DrawLineStrip(points, segments + 1, color);
+}
+
 void drawScene(const World& w, const View& view) {
     const Frame& active = w.frames[view.frame];
     double t = w.time;
@@ -47,6 +60,14 @@ void drawScene(const World& w, const View& view) {
         }
     }
 
+    // Springs, with a small square marking a fixed end.
+    for (auto& spring : w.springs) {
+        Vector2 a = view.toScreen(active.toFramePos(w.particles[spring.a].r, t));
+        Vector2 b = view.toScreen(active.toFramePos(spring.b < 0 ? spring.anchor : w.particles[spring.b].r, t));
+        zigzag(a, b, LIGHTGRAY);
+        if (spring.b < 0) DrawRectangleV({b.x - 4, b.y - 4}, {8, 8}, LIGHTGRAY);
+    }
+
     for (int i = 0; i < int(w.particles.size()); ++i) {
         Vector2 s = view.toScreen(active.toFramePos(w.particles[i].r, t));
         DrawCircleV(s, 6, particleColor(i));
@@ -60,7 +81,7 @@ void drawScene(const World& w, const View& view) {
         auto tip = [&](Vec2 f) {
             return Vector2{s.x + view.forceScale * float(f.x), s.y - view.forceScale * float(f.y)};
         };
-        ForceReport rep = active.report(p, w, t);
+        ForceReport rep = active.report(view.selected, w, t);
         arrow(s, tip(rep.sum), netColor, 4, false);
         for (auto& [name, f] : rep.real) arrow(s, tip(f), realColor, 2, false);
         for (int k = 0; k < int(rep.fictitious.size()); ++k)

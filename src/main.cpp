@@ -5,12 +5,15 @@
 #include <imgui.h>
 #include <rlImGui.h>
 
-// A puck sliding freely past a turntable, plus a ball thrown under gravity.
+// A puck sliding freely past a turntable, a ball thrown under gravity, and a
+// mass on a spring that circles the origin in step with the turntable.
 static void demoScene(World& w) {
     int gravity = w.addForce<Gravity>();
     w.addForce<Drag>();
     w.particles.push_back({1.0, {-4, 1}, {1, 0}});
     w.particles.push_back({1.0, {-3, -2}, {2, 7}, {gravity}});
+    w.particles.push_back({1.0, {2, 0}, {0, 2}});
+    w.springs.push_back({2, -1, {}, 1.0, 0.0});  // k = m omega^2 for omega = 1
 
     w.frames.push_back({"turntable", {}});
     w.frames.back().motion.add<Rotation>(1.0);
